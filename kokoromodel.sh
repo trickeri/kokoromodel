@@ -31,6 +31,15 @@ else
     VENV="$HERE/venv"
 fi
 
+# jemalloc instead of glibc malloc. On the CPU torch engine every request with a new
+# text length allocates differently-sized tensors across ~64 intra-op threads; glibc
+# keeps the freed memory in per-thread 64 MB arenas and never gives it back, so the
+# daemon crept 1.7 -> 5.7 GB over 3.5 days (1.0 -> 6.6 GB in 350 test requests).
+# Measured 2026-11-26, 150 varied requests: glibc 4.6 GB, MALLOC_ARENA_MAX=2 2.5 GB,
+# jemalloc flat at 1.4 GB. Same-text requests don't grow under any allocator.
+JEMALLOC=/usr/lib/libjemalloc.so.2
+[ -f "$JEMALLOC" ] && export LD_PRELOAD="$JEMALLOC${LD_PRELOAD:+:$LD_PRELOAD}"
+
 [ -x "$VENV/bin/python" ] || { echo "venv missing ($KK_ENGINE) — run ./build.sh" >&2; exit 1; }
 [ -s "$KK_MODEL" ] && [ -s "$KK_VOICES" ] || { echo "model missing — run ./fetch-model.sh" >&2; exit 1; }
 
